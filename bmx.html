@@ -1,1 +1,317 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BMX Extreme</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #111827;
+  font-family: Arial, sans-serif;
+  color: white;
+  overflow: hidden;
+}
+canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  background: #83d8ff;
+}
+#hud {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  font-size: 20px;
+  font-weight: bold;
+  text-shadow: 2px 2px #222;
+  line-height: 1.7;
+}
+#help {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #111c;
+  padding: 12px 20px;
+  border-radius: 12px;
+  text-align: center;
+  white-space: nowrap;
+}
+</style>
+</head>
+<body>
+
+<div id="hud">
+  🚴 BMX EXTREME<br>
+  Score: <span id="score">0</span><br>
+  Speed: <span id="speed">0</span><br>
+  <span id="status">READY!</span>
+</div>
+
+<div id="help">
+  ← → Move &nbsp; | &nbsp; SPACE Jump
+  &nbsp; | &nbsp; ↑ Backflip
+  &nbsp; | &nbsp; R Restart
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+function resize() {
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+}
+resize();
+addEventListener("resize", resize);
+
+const keys = {};
+addEventListener("keydown", e => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key === " ") e.preventDefault();
+  if (e.key.toLowerCase() === "r") restart();
+});
+addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+
+let bike, score, camera, ramps, particles;
+
+function restart() {
+  bike = {
+    x: 100, y: 300,
+    vx: 0, vy: 0,
+    angle: 0,
+    spin: 0,
+    grounded: false,
+    jumping: false
+  };
+  score = 0;
+  camera = 0;
+  particles = [];
+  ramps = [
+    {x: 500, w: 160, h: 100},
+    {x: 1050, w: 180, h: 130},
+    {x: 1750, w: 200, h: 150},
+    {x: 2500, w: 180, h: 110},
+    {x: 3300, w: 220, h: 160}
+  ];
+}
+restart();
+
+const ground = () => canvas.height - 100;
+
+function rampHeight(x) {
+  for (const r of ramps) {
+    if (x >= r.x && x <= r.x + r.w) {
+      let t = (x-r.x)/r.w;
+      return ground() - Math.sin(t*Math.PI)*r.h;
+    }
+  }
+  return ground();
+}
+
+function drawBike() {
+  ctx.save();
+  ctx.translate(bike.x-camera, bike.y);
+  ctx.rotate(bike.angle);
+
+  // Wheels
+  ctx.strokeStyle = "#171717";
+  ctx.lineWidth = 5;
+
+  for (const x of [-24, 24]) {
+    ctx.beginPath();
+    ctx.arc(x, 0, 15, 0, Math.PI*2);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#eeeeee";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x-12, 0);
+    ctx.lineTo(x+12, 0);
+    ctx.moveTo(x, -12);
+    ctx.lineTo(x, 12);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#171717";
+    ctx.lineWidth = 5;
+  }
+
+  // Frame
+  ctx.strokeStyle = "#ff3434";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(-24,0);
+  ctx.lineTo(-8,-25);
+  ctx.lineTo(24,0);
+  ctx.lineTo(-24,0);
+  ctx.moveTo(-8,-25);
+  ctx.lineTo(10,-25);
+  ctx.lineTo(24,0);
+  ctx.stroke();
+
+  // Handlebar
+  ctx.strokeStyle = "#222";
+  ctx.beginPath();
+  ctx.moveTo(24,0);
+  ctx.lineTo(28,-28);
+  ctx.lineTo(38,-28);
+  ctx.stroke();
+
+  // Rider
+  ctx.strokeStyle = "#111";
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(-8,-25);
+  ctx.lineTo(-10,-48);
+  ctx.lineTo(8,-58);
+  ctx.lineTo(25,-28);
+  ctx.moveTo(-10,-48);
+  ctx.lineTo(-25,-30);
+  ctx.stroke();
+
+  // Head
+  ctx.fillStyle = "#ffc18c";
+  ctx.beginPath();
+  ctx.arc(10,-68,11,0,Math.PI*2);
+  ctx.fill();
+
+  // Helmet
+  ctx.fillStyle = "#ffdf30";
+  ctx.beginPath();
+  ctx.arc(10,-72,12,Math.PI,Math.PI*2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawWorld() {
+  // Sky
+  ctx.fillStyle = "#83d8ff";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // Sun
+  ctx.fillStyle = "#fff4a3";
+  ctx.beginPath();
+  ctx.arc(canvas.width-110,100,45,0,Math.PI*2);
+  ctx.fill();
+
+  // Clouds
+  ctx.fillStyle = "#ffffffaa";
+  for(let i=0;i<6;i++){
+    let x = ((i*350-camera*.2)%(canvas.width+200)+canvas.width+200)%(canvas.width+200);
+    ctx.beginPath();
+    ctx.arc(x,100+i%3*35,25,0,Math.PI*2);
+    ctx.arc(x+25,95+i%3*35,30,0,Math.PI*2);
+    ctx.arc(x+50,105+i%3*35,22,0,Math.PI*2);
+    ctx.fill();
+  }
+
+  // Ground
+  ctx.fillStyle = "#48a84b";
+  ctx.fillRect(0,ground(),canvas.width,canvas.height-ground());
+
+  ctx.fillStyle = "#80532e";
+  ctx.fillRect(0,ground()+15,canvas.width,canvas.height);
+
+  // Ramps
+  for(const r of ramps){
+    ctx.fillStyle = "#d68b42";
+    ctx.beginPath();
+    ctx.moveTo(r.x-camera,ground());
+    for(let i=0;i<=30;i++){
+      let t=i/30;
+      ctx.lineTo(r.x+t*r.w-camera,
+        ground()-Math.sin(t*Math.PI)*r.h);
+    }
+    ctx.lineTo(r.x+r.w-camera,ground());
+    ctx.fill();
+
+    ctx.strokeStyle="#75451f";
+    ctx.lineWidth=4;
+    ctx.stroke();
+  }
+}
+
+function update() {
+  const acceleration = 0.35;
+
+  if(keys["arrowright"] || keys["d"]) bike.vx += acceleration;
+  if(keys["arrowleft"] || keys["a"]) bike.vx -= acceleration;
+
+  bike.vx *= 0.985;
+  bike.vx = Math.max(-5,Math.min(10,bike.vx));
+
+  if(keys[" "] && bike.grounded) {
+    bike.vy = -12;
+    bike.grounded = false;
+    bike.jumping = true;
+  }
+
+  if(!bike.grounded) {
+    bike.vy += 0.48;
+    bike.y += bike.vy;
+    bike.x += bike.vx;
+
+    if(keys["arrowup"] && !bike.flipping) {
+      bike.spin = 0.16;
+      bike.flipping = true;
+    }
+
+    bike.angle += bike.spin;
+  } else {
+    bike.x += bike.vx;
+    bike.angle *= 0.85;
+    bike.spin = 0;
+    bike.flipping = false;
+  }
+
+  let floor = rampHeight(bike.x);
+  if(bike.y >= floor-15 && bike.vy >= 0) {
+    if(!bike.grounded && bike.jumping) {
+      let rotations = Math.abs(bike.angle)/(Math.PI*2);
+      score += Math.floor(rotations)*500 + 100;
+      bike.jumping = false;
+      document.getElementById("status").textContent =
+        rotations >= 1 ? "SICK TRICK!" : "LANDED!";
+    }
+
+    bike.y = floor-15;
+    bike.vy = 0;
+    bike.grounded = true;
+    bike.angle = 0;
+  } else {
+    bike.grounded = false;
+  }
+
+  // Camera follows
+  camera = Math.max(0,bike.x-250);
+
+  // Keep score moving
+  document.getElementById("score").textContent = score;
+  document.getElementById("speed").textContent =
+    Math.abs(Math.round(bike.vx*10)) + " km/h";
+
+  if(bike.x < camera) bike.x = camera;
+}
+
+function draw() {
+  drawWorld();
+  drawBike();
+
+  requestAnimationFrame(loop);
+}
+
+function loop() {
+  update();
+  draw();
+}
+
+loop();
+</script>
+</body>
+</html>
+
